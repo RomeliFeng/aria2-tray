@@ -201,7 +201,7 @@ internal sealed class Aria2Connection : IAsyncDisposable
             {
                 await _receive.ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+            catch (Exception)
             {
             }
         }

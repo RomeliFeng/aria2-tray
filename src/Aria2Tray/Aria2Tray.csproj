@@ -4,7 +4,7 @@
     <RootNamespace>Aria2Tray</RootNamespace>
     <AssemblyName>Aria2Tray</AssemblyName>
     <Product>Aria2 Tray</Product>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Aria2Tray.ico</ApplicationIcon>
 
@@ -30,7 +30,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="Assets\*.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\*.ico;Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
@@ -41,4 +41,6 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.1.9" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
   </ItemGroup>
+
+  <Import Project="..\..\tools\CheckUi.targets" />
 </Project>

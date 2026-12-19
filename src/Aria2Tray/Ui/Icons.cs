@@ -27,6 +27,10 @@ internal static class Icons
     public const string Error = "";
     public const string Check = "";
     public const string Clear = "";
+    public const string Panel = "\uE8A9";
+    public const string Settings = "\uE713";
+    public const string Startup = "\uE770";
+    public const string Quit = "\uE7E8";
 
     public static readonly FontFamily Font = new("Segoe Fluent Icons,Segoe MDL2 Assets");
 

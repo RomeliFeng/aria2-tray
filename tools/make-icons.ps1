@@ -1,4 +1,4 @@
-# 生成 src\Aria2Tray\Assets\Aria2Tray.ico：程序图标（窗口、exe、通知）。托盘图标不在这里，由程序现画（Ui\TrayArt.cs）。
+﻿# 生成 src\Aria2Tray\Assets\Aria2Tray.ico：程序图标（窗口、exe、通知）。托盘图标不在这里，由程序现画（Ui\TrayArt.cs）。
 # 图形和空闲时的托盘图标一样：向下的箭头落到一条托盘上。macOS 那种圆角方块，绿底白图形。
 # 只在改图标时跑一次，产物提交进仓库：
 #   powershell -ExecutionPolicy Bypass -File tools\make-icons.ps1
@@ -63,4 +63,5 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
 }
 foreach ($img in $images) { $w.Write($img) }
 $w.Dispose()
-Get-ChildItem $assets -Filter *.ico | Select-Object Name, Length
+[System.IO.File]::WriteAllBytes((Join-Path $assets 'Aria2Tray.png'), (New-Png 512))
+Get-ChildItem $assets | Select-Object Name, Length

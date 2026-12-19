@@ -15,13 +15,13 @@ namespace Aria2Tray;
 /// </summary>
 public partial class App : Application
 {
-    private const int MenuOpen = 1, MenuAdd = 2, MenuResumeAll = 3, MenuPauseAll = 4, MenuSettings = 5, MenuStartup = 6, MenuExit = 9;
     private const int SM_CXICON = 11;
 
     private readonly bool _demo = Environment.GetCommandLineArgs().Contains("--demo");
     private Mutex? _singleInstance;
     private Settings _settings = new();
     private TrayIcon? _tray;
+    private TrayMenuWindow? _trayMenu;
     private FlyoutWindow? _flyout;
     private SettingsWindow? _settingsWindow;
     private IBackend? _backend;
@@ -62,13 +62,24 @@ public partial class App : Application
         L.Init(Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--lang=", StringComparison.Ordinal))?[7..] ?? _settings.Language);
 
         _flyout = new FlyoutWindow(_settings);
-        _flyout.SettingsRequested += OpenSettings;
+        _flyout.SettingsRequested += () => OpenSettings(SettingsTab.Connection);
         _flyout.Prime();
 
+        _trayMenu = new TrayMenuWindow();
+        _trayMenu.Prime();
+
         _tray = new TrayIcon(_tooltip, (light, size) => TrayArt.Render(light, size, _drawnPercent < 0 ? null : _drawnPercent / 100.0));
-        _tray.Invoked += () => _flyout.Toggle(_tray.GetRect());
+        _tray.Invoked += () =>
+        {
+            _trayMenu.HideMenu();
+            _flyout.Toggle(_tray.GetRect());
+        };
         _tray.ContextMenuRequested += ShowTrayMenu;
-        _tray.BalloonClicked += () => _flyout.ShowFlyout(_tray.GetRect());
+        _tray.BalloonClicked += () =>
+        {
+            _trayMenu.HideMenu();
+            _flyout.ShowFlyout(_tray.GetRect());
+        };
         if (Environment.GetCommandLineArgs().Contains("--debug"))
         {
             _flyout.EnableDebug(() => new { tooltip = _tooltip, percent = _drawnPercent });
@@ -80,7 +91,7 @@ public partial class App : Application
         _ = ConnectAsync();
         if (!_demo && !_settings.IsConfigured)
         {
-            OpenSettings();
+            OpenSettings(SettingsTab.Connection);
         }
     }
 
@@ -94,7 +105,13 @@ public partial class App : Application
         {
             old.Changed -= UpdateTray;
             old.Notice -= OnNotice;
-            await old.DisposeAsync();
+            try
+            {
+                await old.DisposeAsync();
+            }
+            catch (Exception)
+            {
+            }
         }
 
         var ui = DispatcherQueue.GetForCurrentThread();
@@ -175,16 +192,17 @@ public partial class App : Application
         }
     }
 
-    private void OpenSettings()
+    private void OpenSettings(SettingsTab tab = SettingsTab.General)
     {
         if (_settingsWindow is not null)
         {
+            _settingsWindow.SelectTab(tab);
             _settingsWindow.Activate();
             return;
         }
 
-        _settingsWindow = new SettingsWindow(_settings, _backend?.DefaultDir);
-        _settingsWindow.Saved += reconnect =>
+        _settingsWindow = new SettingsWindow(_settings, () => _backend?.DefaultDir, tab);
+        _settingsWindow.SettingsChanged += reconnect =>
         {
             L.Init(_settings.Language);
             _flyout!.ApplySettings();
@@ -200,45 +218,36 @@ public partial class App : Application
 
     private void ShowTrayMenu(int x, int y)
     {
+        _flyout?.HideFlyout();
         var connected = _backend?.Status == ConnectionStatus.Connected;
-        var cmd = _tray!.ShowMenu(x, y,
+        _trayMenu?.Show(x, y, _tray?.GetRect(),
         [
-            (MenuOpen, L.T("打开面板", "Open panel"), false, true),
-            (MenuAdd, L.T("新建下载…", "New download…"), false, connected),
-            (0, null, false, true),
-            (MenuResumeAll, L.T("全部开始", "Resume all"), false, connected),
-            (MenuPauseAll, L.T("全部暂停", "Pause all"), false, connected),
-            (0, null, false, true),
-            (MenuSettings, L.T("设置…", "Settings…"), false, true),
-            (MenuStartup, L.T("开机时启动", "Start with Windows"), Settings.StartWithWindows, true),
-            (0, null, false, true),
-            (MenuExit, L.T("退出", "Exit"), false, true),
+            new(L.T("打开面板", "Open panel"), Icons.Panel, () => _flyout?.ShowFlyout(_tray?.GetRect())),
+            new(L.T("新建下载…", "New download…"), Icons.Add, () =>
+            {
+                _flyout?.ShowFlyout(_tray?.GetRect());
+                _flyout?.OpenAdd();
+            }, Enabled: connected),
+            TrayMenuItem.Separator,
+            new(L.T("全部开始", "Resume all"), Icons.Play, () =>
+            {
+                if (_backend is { } b)
+                {
+                    _ = Safe(b.ResumeAllAsync());
+                }
+            }, Enabled: connected),
+            new(L.T("全部暂停", "Pause all"), Icons.Pause, () =>
+            {
+                if (_backend is { } b)
+                {
+                    _ = Safe(b.PauseAllAsync());
+                }
+            }, Enabled: connected),
+            TrayMenuItem.Separator,
+            new(L.T("设置…", "Settings…"), Icons.Settings, () => OpenSettings(SettingsTab.General)),
+            TrayMenuItem.Separator,
+            new(L.T("退出", "Exit"), Icons.Quit, Quit),
         ]);
-        switch (cmd)
-        {
-            case MenuOpen:
-                _flyout!.ShowFlyout(_tray.GetRect());
-                break;
-            case MenuAdd:
-                _flyout!.ShowFlyout(_tray.GetRect());
-                _flyout.OpenAdd();
-                break;
-            case MenuResumeAll when _backend is { } b:
-                _ = Safe(b.ResumeAllAsync());
-                break;
-            case MenuPauseAll when _backend is { } b:
-                _ = Safe(b.PauseAllAsync());
-                break;
-            case MenuSettings:
-                OpenSettings();
-                break;
-            case MenuStartup:
-                Settings.StartWithWindows = !Settings.StartWithWindows;
-                break;
-            case MenuExit:
-                Quit();
-                break;
-        }
     }
 
     /// <summary>托盘菜单发的命令：失败了不弹窗（面板开着时下一轮刷新会显示真实状态）。</summary>
@@ -253,16 +262,49 @@ public partial class App : Application
         }
     }
 
-    private void Quit()
+    private async void Quit()
     {
-        _tray?.Dispose();
-        _tray = null;
-        if (_balloonIcon != 0)
+        try
         {
-            DestroyIcon(_balloonIcon);
+            _trayMenu?.Destroy();
+            _trayMenu = null;
+            _settingsWindow?.Close();
+            _settingsWindow = null;
+            if (_backend is { } b)
+            {
+                _backend = null;
+                b.Changed -= UpdateTray;
+                b.Notice -= OnNotice;
+                try
+                {
+                    await b.DisposeAsync();
+                }
+                catch (Exception)
+                {
+                }
+            }
         }
+        finally
+        {
+            _tray?.Dispose();
+            _tray = null;
+            if (_balloonIcon != 0)
+            {
+                DestroyIcon(_balloonIcon);
+                _balloonIcon = 0;
+            }
 
-        _singleInstance?.ReleaseMutex();
-        Exit();
+            try
+            {
+                _singleInstance?.ReleaseMutex();
+            }
+            catch (ApplicationException)
+            {
+            }
+
+            _singleInstance?.Dispose();
+            _singleInstance = null;
+            Exit();
+        }
     }
 }

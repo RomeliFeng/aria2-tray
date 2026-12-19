@@ -17,6 +17,8 @@ internal sealed class Aria2Session(DispatcherQueue ui, Uri uri, string secret) :
 
     private readonly CancellationTokenSource _cts = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
+    private readonly SemaphoreSlim _retryWake = new(0, 1);
+    private volatile bool _resetBackoff;
 
     /// <summary>名字要用的第一个文件，按 gid 记着（列表里不取 files）。</summary>
     private readonly Dictionary<string, DownloadFile> _firstFile = [];
@@ -61,6 +63,24 @@ internal sealed class Aria2Session(DispatcherQueue ui, Uri uri, string secret) :
 
     public void Start() => _ = RunAsync();
 
+    public void Reconnect()
+    {
+        _resetBackoff = true;
+        if (_retryWake.CurrentCount == 0)
+        {
+            try
+            {
+                _retryWake.Release();
+            }
+            catch (SemaphoreFullException)
+            {
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
     public Task PauseAsync(string gid) => Command("aria2.pause", gid);
 
     public Task ResumeAsync(string gid) => Command("aria2.unpause", gid);
@@ -96,6 +116,8 @@ internal sealed class Aria2Session(DispatcherQueue ui, Uri uri, string secret) :
         }
 
         _cts.Dispose();
+        _wake.Dispose();
+        _retryWake.Dispose();
     }
 
     private static Dictionary<string, string> Options(string? dir) =>
@@ -135,6 +157,12 @@ internal sealed class Aria2Session(DispatcherQueue ui, Uri uri, string secret) :
         var attempt = 0;
         while (!_cts.IsCancellationRequested)
         {
+            if (_resetBackoff)
+            {
+                _resetBackoff = false;
+                attempt = 0;
+            }
+
             try
             {
                 if (!Ready)
@@ -193,7 +221,7 @@ internal sealed class Aria2Session(DispatcherQueue ui, Uri uri, string secret) :
             await DropConnection();
             try
             {
-                await Task.Delay(Backoff[Math.Min(attempt++, Backoff.Length - 1)], _cts.Token);
+                await _retryWake.WaitAsync(Backoff[Math.Min(attempt++, Backoff.Length - 1)], _cts.Token);
             }
             catch (OperationCanceledException)
             {

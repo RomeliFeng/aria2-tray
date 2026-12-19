@@ -65,6 +65,10 @@ internal sealed class DemoBackend : IBackend
         _timer.Start();
     }
 
+    public void Reconnect()
+    {
+    }
+
     public Task PauseAsync(string gid) => Change(gid, d => d with { Status = "paused", DownloadSpeed = 0, UploadSpeed = 0, Connections = 0 });
 
     public Task ResumeAsync(string gid) => Change(gid, d => d with { Status = "waiting" });

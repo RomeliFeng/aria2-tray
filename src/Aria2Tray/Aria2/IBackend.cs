@@ -72,6 +72,9 @@ internal interface IBackend : IAsyncDisposable
 
     void Start();
 
+    /// <summary>断线退避中时立即触发重连。</summary>
+    void Reconnect();
+
     Task PauseAsync(string gid);
 
     Task ResumeAsync(string gid);

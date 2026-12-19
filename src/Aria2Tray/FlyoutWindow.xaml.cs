@@ -868,7 +868,18 @@ internal sealed partial class FlyoutWindow : Window, IPanelActions
         PlaceholderButton.Height = 28;
         PlaceholderButton.Padding = new Thickness(12, 0, 12, 0);
         PlaceholderButton.Content = L.T("打开设置", "Open settings");
+
+        var retry = _backend?.Status == ConnectionStatus.Disconnected;
+        RetryButton.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
+        RetryButton.Style = (Style)Application.Current.Resources["MacButtonStyle"];
+        RetryButton.Background = _kit.P.Accent;
+        RetryButton.Foreground = _kit.P.OnAccent;
+        RetryButton.Height = 28;
+        RetryButton.Padding = new Thickness(12, 0, 12, 0);
+        RetryButton.Content = L.T("重试", "Retry");
     }
+
+    private void RetryButton_Click(object sender, RoutedEventArgs e) => _backend?.Reconnect();
 
     private void PlaceholderButton_Click(object sender, RoutedEventArgs e)
     {
